@@ -1,0 +1,8 @@
+/target
+settings.local.json
+.claude/
+/CLAUDE.md
+/AGENTS.md
+/CONTRIBUTING.md
+.cursorrules
+node_modules/

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gpumonitor</title>
+<link rel="stylesheet" href="/assets/airgap-theme/theme.css">
+<link rel="stylesheet" href="/assets/page.css">
+<script src="/assets/airgap-theme/theme.js"></script>
+<script src="/assets/render.js"></script>
+<script src="/assets/app.js" defer></script>
+</head>
+<body>
+<div class="scan"></div>
+<div class="wrap">
+  <header class="header">
+    <div class="logo">
+      <svg width="34" height="34" viewBox="0 0 34 34" fill="none" aria-hidden="true"><rect x="4" y="9" width="26" height="16" rx="2" stroke="var(--cyan)" stroke-width="1.6"/><path d="M9 21v-4M13 21v-7M17 21v-5M21 21v-8M25 21v-3" stroke="var(--teal)" stroke-width="2" stroke-linecap="round"/></svg>
+      <div><b>GPUMONITOR</b><span id="host">connecting</span></div>
+    </div>
+    <span id="state" class="pill unk">waiting for the first sample</span>
+    <div class="spacer"></div>
+    <nav class="btns" aria-label="Page">
+      <button id="explain" class="ghost" aria-controls="help">Explain the counters</button>
+      <button class="ghost" data-theme-toggle>Light / dark</button>
+    </nav>
+    <div class="clock" id="clock"></div>
+  </header>
+  <section id="help" class="card help" hidden>
+    <h2><i></i>What the counters are<span class="r">measured, derived and estimated</span></h2>
+    <div class="tw"><table>
+      <thead><tr><th>Counter</th><th>Source</th><th>Kind</th></tr></thead>
+      <tbody>
+        <tr><td><b>VRAM</b>, GPU utilization, memory controller, temperature, power, clocks, PCIe, throttle</td><td>NVML device readings</td><td>measured</td></tr>
+        <tr><td><b>GPU memory</b> per process</td><td>Linux: NVML compute and graphics process lists. Windows: the GPU Process Memory counters (Local Usage)</td><td>measured</td></tr>
+        <tr><td><b>GPU</b> per process</td><td>Linux: NVML process utilization samples. Windows: the busiest GPU engine</td><td>measured</td></tr>
+        <tr><td><b>Spill (RAM)</b></td><td>Windows: shared GPU memory held in system RAM (Non Local Usage); n/a on Linux</td><td>measured</td></tr>
+        <tr><td><b>Paged (RAM)</b></td><td>Windows: committed minus dedicated minus shared; n/a on Linux</td><td>derived</td></tr>
+        <tr><td><b>Activity</b></td><td>active when a runtime server has requests, busy slots or token flow, or the process is above 5 % GPU; idle otherwise; unknown when GPU use is not measured</td><td>derived</td></tr>
+        <tr><td><b>Model</b></td><td>model files the process maps, and its <code>-m</code> or <code>--model</code> arguments</td><td>read</td></tr>
+        <tr><td><b>Weights</b></td><td>the GGUF tensor table and <code>-ngl</code>; vLLM safetensors sizes</td><td>estimate</td></tr>
+        <tr><td><b>KV cache</b></td><td>the GGUF attention layout times the context, with the cache types from <code>-ctk</code> and <code>-ctv</code></td><td>estimate</td></tr>
+        <tr><td><b>Compute buffers</b></td><td>measured process memory minus weights and KV, when that is not negative</td><td>estimate</td></tr>
+        <tr><td>Any segment marked <b>exact</b></td><td>the runtime's own load log (<code>buffer size = N MiB</code>)</td><td>exact</td></tr>
+        <tr><td><b>Tokens/s</b>, running, queued, slots</td><td>the runtime server's own <code>/metrics</code>, <code>/props</code> and <code>/slots</code> on loopback, as deltas between readings</td><td>measured</td></tr>
+        <tr><td><b>Graphs</b></td><td>the last hour in 10 s buckets: the highest reading in each bucket</td><td>measured</td></tr>
+        <tr><td><b>Verdict</b></td><td>free: nothing but the desktop holds or uses the GPU. idle: models are loaded and waiting. busy: something is working, or memory is unaccounted for</td><td>derived</td></tr>
+      </tbody>
+    </table></div>
+    <p class="dim">An estimate is never added into a measured total. The page is read-only and reads only this service.</p>
+  </section>
+  <div id="errors"></div>
+  <main id="gpus" class="grid"></main>
+  <section id="events" class="grid"></section>
+</div>
+</body>
+</html>

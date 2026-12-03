@@ -1,0 +1,22 @@
+[Unit]
+Description=gpumonitor: read-only GPU snapshots and web page over HTTP on port 8790
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# A dedicated account: useradd --system --no-create-home gpumonitor
+User=gpumonitor
+# Read-only GETs to runtime servers on loopback are on by default; add --no-probe to switch them off.
+ExecStart=/usr/local/bin/gpumonitor serve --listen 0.0.0.0:8790
+# Read other users' /proc/<pid>/maps and fds; nothing else.
+AmbientCapabilities=CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
+CapabilityBoundingSet=CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+Nice=10
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
