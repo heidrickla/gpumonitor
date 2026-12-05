@@ -150,6 +150,7 @@ scrape_configs:
 | `GET /v1/snapshot` | The latest snapshot JSON; 503 until the first sample. |
 | `GET /v1/history?minutes=N` | The history of the last N minutes (default 60, more is clamped to 60; 400 for a value that is not a whole number of at least 1); 503 until the first sample. It carries the model events inside that window. See the JSON table below. |
 | `GET /v1/events?hours=N` | The model events of the last N hours (default 24, more is clamped to 24; 400 for a value that is not a whole number of at least 1); 503 until the first sample. |
+| `GET /v1/driver` | The loaded NVIDIA kernel module and the held NVIDIA packages: `{"host", "read_at", "loaded", "held": [{"package", "installed", "candidate"}]}`. `loaded` is line 1 of `/proc/driver/nvidia/version` (`null` if unreadable); `held` is every `apt-mark showhold` name containing `nvidia` with its `apt-cache policy` Installed and Candidate (`(none)` when apt has no candidate). Needs no sample. 503 with `{"error": ...}` when a command fails or times out (15 s), never an empty `held`; the result is cached for 10 minutes. Linux with apt only; no sudo and no `apt update`. |
 | `GET /metrics` | The latest sample in the Prometheus text format; 503 until the first sample or when it is older than 10 s. |
 | `GET /health` | `{"ok": true, "sample_age_s": 0.4}`; 503 when there is no sample or it is older than 10 s. |
 | anything else | 404 with `{"error": "not found"}`, or 405 for a method other than GET. |
@@ -314,7 +315,7 @@ curl -s http://127.0.0.1:8790/health
 | `gpumonitor serve --listen 0.0.0.0:8790` | The page, the JSON routes and `/metrics` for the LAN; use `127.0.0.1:8790` to keep it on the machine |
 | `User=gpumonitor` | A dedicated account |
 | `AmbientCapabilities=CAP_SYS_PTRACE CAP_DAC_READ_SEARCH` | To read other users' `/proc/<pid>/maps` and command lines |
-| `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=read-only`, `Nice=10` | Nothing else |
+| `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=read-only`, `Nice=10` | Nothing else. `/v1/driver` runs `apt-mark showhold` and `apt-cache policy` as the service user; both only read, so the sandbox needs no change |
 
 Windows: build with the MSVC toolchain and run `gpumonitor.exe serve` at startup (for example a scheduled task), or open the GUI.
 
