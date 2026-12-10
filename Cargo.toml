@@ -20,7 +20,7 @@ libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 eframe = { version = "0.37", default-features = false, features = ["default_fonts", "glow"] }
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
     "Wdk_Graphics_Direct3D",
     "Wdk_System_Threading",
     "Win32_Foundation",
