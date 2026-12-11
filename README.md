@@ -30,7 +30,7 @@ GPU 0 NVIDIA GeForce RTX 4070 Ti SUPER: 0.42/15.99 GiB, util 3%, 41 C, 22/285 W
 |---|---|
 | GPU | NVIDIA only, with the NVIDIA driver installed (NVML: `libnvidia-ml.so.1` on Linux, `nvml.dll` on Windows) |
 | OS | Linux (tested on Ubuntu 24.04) or Windows 11 |
-| Build | Rust 1.85 or newer (`rustup`); on Windows the MSVC toolchain |
+| Build | Rust 1.85 or newer on Linux. Rust 1.95 or newer with the MSVC toolchain on Windows. |
 | Rights | None for the main readings; reading other users' processes on Linux needs `CAP_SYS_PTRACE` and `CAP_DAC_READ_SEARCH` (see [Deployment](docs/usage.md#deployment)) |
 
 | Symptom | Cause and fix |
