@@ -211,7 +211,7 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    // Captured on gpurack2 (Ubuntu 24.04, 2026-12-05) with the commands `read_system` runs.
+    // Captured on Ubuntu 24.04 on 2026-12-05 with the commands `read_system` runs.
     const SHOWHOLD: &str = include_str!("driver_fixtures/showhold.txt");
     const POLICY: &str = include_str!("driver_fixtures/policy.txt");
     const VERSION: &str = include_str!("driver_fixtures/version.txt");
@@ -223,7 +223,7 @@ mod tests {
     #[test]
     fn captured_output() {
         let r = assemble(
-            "gpurack2",
+            "gpu-demo",
             "2026-12-05T21:00:00Z",
             SHOWHOLD,
             POLICY,
@@ -241,7 +241,7 @@ mod tests {
         assert_eq!(wayland.candidate, "1:1.1.24-1ubuntu1");
         let json: serde_json::Value =
             serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
-        assert_eq!(json["host"], "gpurack2");
+        assert_eq!(json["host"], "gpu-demo");
         assert_eq!(json["held"][0]["package"], "libnvidia-cfg1-580-server");
     }
 

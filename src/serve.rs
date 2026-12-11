@@ -333,7 +333,7 @@ mod tests {
         assert_eq!(r.body, "{\"error\":\"not read\"}");
         let ok = DriverCache::new(Box::new(|| {
             crate::driver::assemble(
-                "gpurack2",
+                "gpu-demo",
                 "2026-12-05T21:00:00Z",
                 "nvidia-driver-580-server\n",
                 "nvidia-driver-580-server:\n  Installed: 580.1-1\n  Candidate: 580.2-1\n",
@@ -344,7 +344,7 @@ mod tests {
         assert_eq!((r.code, r.content_type), (200, JSON));
         assert_eq!(
             r.body,
-            "{\"host\":\"gpurack2\",\"read_at\":\"2026-12-05T21:00:00Z\",\"loaded\":\"580.1\",\"held\":[{\"package\":\"nvidia-driver-580-server\",\"installed\":\"580.1-1\",\"candidate\":\"580.2-1\"}]}"
+            "{\"host\":\"gpu-demo\",\"read_at\":\"2026-12-05T21:00:00Z\",\"loaded\":\"580.1\",\"held\":[{\"package\":\"nvidia-driver-580-server\",\"installed\":\"580.1-1\",\"candidate\":\"580.2-1\"}]}"
         );
     }
 
