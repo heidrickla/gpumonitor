@@ -3,6 +3,7 @@
 mod classify;
 mod collector;
 mod detect;
+mod driver;
 mod events;
 mod fit;
 mod gguf;
