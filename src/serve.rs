@@ -1,6 +1,7 @@
 //! Read-only HTTP: `GET /v1/snapshot` (the latest 1 s sample), `GET /v1/history?minutes=N` (the last
 //! hour in 10 s buckets, in memory), `GET /v1/events?hours=N` (model events of the last 24 hours, in
-//! memory), `GET /metrics` (the latest sample in the Prometheus text format), `GET /health`, and the
+//! memory), `GET /v1/driver` (the loaded NVIDIA module and the held NVIDIA packages, `driver`),
+//! `GET /metrics` (the latest sample in the Prometheus text format), `GET /health`, and the
 //! web page at `/` that draws the first three (`web`). No other routes, no writes, no credentials.
 
 use std::sync::{Arc, Mutex, RwLock};
@@ -10,6 +11,7 @@ use std::time::{Duration, Instant};
 use tiny_http::{Header, Method, Response, Server};
 
 use crate::collector::{Collector, Options, now_unix};
+use crate::driver::DriverCache;
 use crate::events::MAX_HOURS;
 use crate::history::{History, MAX_MINUTES};
 use crate::metrics;
@@ -100,7 +102,13 @@ fn metrics_reply(latest: &RwLock<Latest>) -> Reply {
 }
 
 /// The response for a request.
-fn route(method: &Method, url: &str, latest: &RwLock<Latest>, history: &Mutex<History>) -> Reply {
+fn route(
+    method: &Method,
+    url: &str,
+    latest: &RwLock<Latest>,
+    history: &Mutex<History>,
+    driver: &DriverCache,
+) -> Reply {
     if *method != Method::Get {
         return json_error(405, "only GET");
     }
@@ -120,6 +128,10 @@ fn route(method: &Method, url: &str, latest: &RwLock<Latest>, history: &Mutex<Hi
         "/v1/events" => match window_param(query, "hours", MAX_HOURS) {
             Ok(hours) => from_history(history, |h| h.events().view(h.host(), now_unix(), hours)),
             Err(e) => json_error(400, &e),
+        },
+        "/v1/driver" => match driver.json(Instant::now()) {
+            Ok(body) => json_reply(200, body),
+            Err(e) => json_error(503, &e),
         },
         "/metrics" => metrics_reply(latest),
         "/health" => {
@@ -164,6 +176,8 @@ pub fn run(listen: &str, probe: bool) -> Result<(), String> {
         now_unix(),
     )));
 
+    let driver = Arc::new(DriverCache::system());
+
     let sampler_latest = Arc::clone(&latest);
     let sampler_history = Arc::clone(&history);
     thread::Builder::new()
@@ -194,19 +208,20 @@ pub fn run(listen: &str, probe: bool) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
 
     eprintln!(
-        "gpumonitor: serving GET / (web page), /v1/snapshot, /v1/history, /v1/events, /metrics and /health on {listen}"
+        "gpumonitor: serving GET / (web page), /v1/snapshot, /v1/history, /v1/events, /v1/driver, /metrics and /health on {listen}"
     );
     let mut workers = Vec::new();
     for i in 0..WORKERS {
         let server = Arc::clone(&server);
         let latest = Arc::clone(&latest);
         let history = Arc::clone(&history);
+        let driver = Arc::clone(&driver);
         workers.push(
             thread::Builder::new()
                 .name(format!("http-{i}"))
                 .spawn(move || {
                     for req in server.incoming_requests() {
-                        let reply = route(req.method(), req.url(), &latest, &history);
+                        let reply = route(req.method(), req.url(), &latest, &history, &driver);
                         let _ = req.respond(response(reply));
                     }
                 })
@@ -243,8 +258,13 @@ mod tests {
         Mutex::new(h)
     }
 
+    /// A driver cache whose reading fails: the routes that do not use it never reach it.
+    fn no_driver() -> DriverCache {
+        DriverCache::new(Box::new(|| Err("not read".into())))
+    }
+
     fn get(url: &str, l: &RwLock<Latest>, h: &Mutex<History>) -> Reply {
-        route(&Method::Get, url, l, h)
+        route(&Method::Get, url, l, h, &no_driver())
     }
 
     #[test]
@@ -274,11 +294,16 @@ mod tests {
                 "/v1/snapshot",
                 "/v1/history",
                 "/v1/events",
+                "/v1/driver",
                 "/metrics",
                 "/health",
                 "/",
             ] {
-                assert_eq!(route(&method, url, &l, &h).code, 405, "{method:?} {url}");
+                assert_eq!(
+                    route(&method, url, &l, &h, &no_driver()).code,
+                    405,
+                    "{method:?} {url}"
+                );
             }
         }
         for url in [
@@ -288,6 +313,7 @@ mod tests {
             "/v1/snapshot/../x",
             "/v1/history/x",
             "/v1/events/x",
+            "/v1/driver/x",
             "/metrics/x",
             "/metric",
         ] {
@@ -295,6 +321,31 @@ mod tests {
             assert_eq!((r.code, r.content_type), (404, JSON), "{url}");
             assert_eq!(r.body, "{\"error\":\"not found\"}");
         }
+    }
+
+    #[test]
+    fn driver_route() {
+        let l = RwLock::new(Latest::default());
+        let h = Mutex::new(History::new("h".into(), 0.0));
+        // Needs no sample, and a failed reading is a 503 with the reason, never an empty list.
+        let r = get("/v1/driver", &l, &h);
+        assert_eq!((r.code, r.content_type), (503, JSON));
+        assert_eq!(r.body, "{\"error\":\"not read\"}");
+        let ok = DriverCache::new(Box::new(|| {
+            crate::driver::assemble(
+                "gpu-demo",
+                "2026-12-05T21:00:00Z",
+                "nvidia-driver-580-server\n",
+                "nvidia-driver-580-server:\n  Installed: 580.1-1\n  Candidate: 580.2-1\n",
+                Some("NVRM version: NVIDIA UNIX x86_64 Kernel Module  580.1  Wed"),
+            )
+        }));
+        let r = route(&Method::Get, "/v1/driver?x=1", &l, &h, &ok);
+        assert_eq!((r.code, r.content_type), (200, JSON));
+        assert_eq!(
+            r.body,
+            "{\"host\":\"gpu-demo\",\"read_at\":\"2026-12-05T21:00:00Z\",\"loaded\":\"580.1\",\"held\":[{\"package\":\"nvidia-driver-580-server\",\"installed\":\"580.1-1\",\"candidate\":\"580.2-1\"}]}"
+        );
     }
 
     #[test]
