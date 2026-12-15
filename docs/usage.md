@@ -294,4 +294,4 @@ Windows: build with the MSVC toolchain and run `gpumonitor.exe serve` at startup
 | libc (Linux) | `sysconf(_SC_CLK_TCK)` for process start times |
 | windows (Windows) | PDH, DXGI, D3DKMT, process and TCP-table calls |
 | eframe (Windows) | The native GUI (egui with the glow renderer). It is the heaviest dependency; it is Windows-only so the Linux server binary does not carry it. |
-| airgap-theme 1.2.1 (vendored in `web/airgap-theme`) | The web page's look; no web fonts, no network |
+| airgap-theme 1.4.0 (vendored in `web/airgap-theme`) | Local styles and scripts, with no web fonts or network access |

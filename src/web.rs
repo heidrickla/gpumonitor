@@ -76,7 +76,7 @@ mod tests {
             "/assets/airgap-theme/theme.css",
             "/assets/airgap-theme/theme.js",
         ] {
-            assert!(file(path).unwrap().1.starts_with("/* airgap-theme 1.2.1"));
+            assert!(file(path).unwrap().1.starts_with("/* airgap-theme 1.4.0"));
         }
     }
 

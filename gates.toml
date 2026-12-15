@@ -1,0 +1,28 @@
+[[gate]]
+name = "fmt"
+command = ["cargo", "fmt", "--check"]
+
+[[gate]]
+name = "clippy"
+command = ["nice", "-n", "19", "cargo", "clippy", "--frozen", "--all-targets", "-j", "2", "--", "-D", "warnings"]
+
+[[gate]]
+name = "clippy-windows"
+command = ["nice", "-n", "19", "cargo", "clippy", "--frozen", "--target", "x86_64-pc-windows-gnu", "--all-targets", "-j", "2", "--", "-D", "warnings"]
+
+[[gate]]
+name = "test"
+command = ["nice", "-n", "19", "cargo", "test", "--frozen", "-j", "2"]
+
+[[gate]]
+name = "deny"
+command = ["cargo", "deny", "--frozen", "check"]
+
+[[gate]]
+name = "render"
+command = ["node", "--test", "web/render.test.cjs"]
+
+[[gate]]
+name = "theme"
+command = ["theme-sync", "check", "web/airgap-theme"]
+paths = ["web/airgap-theme/**", "gates.toml"]
