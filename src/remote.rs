@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::events::EventsView;
 use crate::history::HistoryView;
@@ -13,13 +13,13 @@ use crate::probe;
 /// Loopback endpoint for `gpumonitor serve` on its default port.
 pub const LOCAL_SERVE_URL: &str = "http://127.0.0.1:8790";
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Config {
     #[serde(default)]
     pub remote: Vec<Remote>,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Remote {
     pub name: String,
     pub url: String,
@@ -60,6 +60,26 @@ pub fn load_config() -> Result<Config, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
         Err(e) => Err(format!("{}: {e}", path.display())),
     }
+}
+
+/// Writes the config the GUI changed. TOML keeps no comments, so a hand-written file loses them.
+#[cfg(any(windows, feature = "gui"))]
+pub fn save_config(cfg: &Config) -> Result<(), String> {
+    let path = config_path().ok_or("no config directory (HOME or APPDATA is unset)")?;
+    write_config(&path, cfg)
+}
+
+#[cfg(any(windows, feature = "gui"))]
+fn write_config(path: &std::path::Path, cfg: &Config) -> Result<(), String> {
+    let text = toml::to_string(cfg).map_err(|e| e.to_string())?;
+    let at = |e: std::io::Error| format!("{}: {e}", path.display());
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(at)?;
+    }
+    // Written aside and renamed, so a reader never sees half a file.
+    let tmp = path.with_extension("toml.tmp");
+    std::fs::write(&tmp, text).map_err(at)?;
+    std::fs::rename(&tmp, path).map_err(at)
 }
 
 /// Which hosts a `--host` value names.
@@ -252,6 +272,23 @@ mod tests {
         assert!(select("nope", &cfg).unwrap_err().contains("gpu-host"));
         assert!(parse_config("").unwrap().remote.is_empty());
         assert!(parse_config("[[remote]]\nname = 1").is_err());
+    }
+
+    #[cfg(any(windows, feature = "gui"))]
+    #[test]
+    fn written_config_reads_back() {
+        let dir = std::env::temp_dir().join(format!("gpumonitor-config-{}", std::process::id()));
+        let path = dir.join("nested").join("config.toml");
+        let cfg = Config {
+            remote: vec![Remote {
+                name: "gpu-rack".into(),
+                url: "http://192.0.2.10:8790".into(),
+            }],
+        };
+        write_config(&path, &cfg).unwrap();
+        let back = parse_config(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(back.remote, cfg.remote);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

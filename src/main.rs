@@ -23,7 +23,7 @@ mod web;
 
 #[cfg(windows)]
 mod dxgi;
-#[cfg(windows)]
+#[cfg(any(windows, feature = "gui"))]
 mod gui;
 #[cfg(windows)]
 mod pdh;
@@ -54,8 +54,12 @@ struct Cli {
 
 #[derive(Subcommand, Debug, PartialEq)]
 enum Command {
-    /// The GUI (Windows).
-    Gui,
+    /// The desktop window. Linux builds have it with the `gui` feature, as the .deb does.
+    Gui {
+        /// Hosts to watch: local, a remote's name from the config file, or all. Repeatable.
+        #[arg(long, default_value = "all")]
+        host: Vec<String>,
+    },
     /// One sample from serve, or a direct sample after warming up rate counters.
     Snapshot {
         /// JSON instead of text.
@@ -416,7 +420,8 @@ fn run(cmd: Option<Command>) -> Result<u8, String> {
 
 fn run_plain(cmd: Option<Command>) -> Result<(), String> {
     match cmd {
-        None | Some(Command::Gui) => gui_or_help(cmd.is_none()),
+        None => gui_or_help(&[]),
+        Some(Command::Gui { host }) => gui_or_help(&host),
         // `run` handles `wait` before it gets here, since its exit code is not 0 or 1 alone.
         Some(Command::Wait { .. }) => Err("wait was not dispatched".into()),
         Some(Command::Snapshot {
@@ -480,19 +485,26 @@ fn run_plain(cmd: Option<Command>) -> Result<(), String> {
     }
 }
 
-#[cfg(windows)]
-fn gui_or_help(_no_args: bool) -> Result<(), String> {
-    gui::run()
+/// Windows opens the GUI with no arguments too; Linux prints help, since there it is a CLI first.
+#[cfg(any(windows, feature = "gui"))]
+fn gui_or_help(hosts: &[String]) -> Result<(), String> {
+    if hosts.is_empty() && !cfg!(windows) {
+        return print_help();
+    }
+    gui::run(hosts)
 }
 
-#[cfg(not(windows))]
-fn gui_or_help(no_args: bool) -> Result<(), String> {
-    use clap::CommandFactory;
-    if no_args {
-        Cli::command().print_help().map_err(|e| e.to_string())?;
-        return Ok(());
+#[cfg(not(any(windows, feature = "gui")))]
+fn gui_or_help(hosts: &[String]) -> Result<(), String> {
+    if hosts.is_empty() {
+        return print_help();
     }
-    Err("the GUI is built for Windows only; use status, snapshot or serve here".into())
+    Err("this build has no GUI: install the gpumonitor .deb, or build with --features gui".into())
+}
+
+fn print_help() -> Result<(), String> {
+    use clap::CommandFactory;
+    Cli::command().print_help().map_err(|e| e.to_string())
 }
 
 fn main() -> ExitCode {
@@ -519,7 +531,18 @@ mod tests {
     #[test]
     fn subcommands() {
         assert_eq!(parse(&[]), None);
-        assert_eq!(parse(&["gui"]), Some(Command::Gui));
+        assert_eq!(
+            parse(&["gui"]),
+            Some(Command::Gui {
+                host: vec!["all".into()]
+            })
+        );
+        assert_eq!(
+            parse(&["gui", "--host", "local", "--host", "gpu-rack"]),
+            Some(Command::Gui {
+                host: vec!["local".into(), "gpu-rack".into()]
+            })
+        );
         assert_eq!(
             parse(&["snapshot", "--json", "--host", "all"]),
             Some(Command::Snapshot {

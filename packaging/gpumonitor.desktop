@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=gpumonitor
+GenericName=GPU monitor
+Comment=See what is using each NVIDIA GPU, here and on other hosts
+Exec=/usr/bin/gpumonitor gui
+Icon=gpumonitor
+Terminal=false
+Categories=System;Monitor;
+Keywords=GPU;NVIDIA;VRAM;CUDA;LLM;
+StartupWMClass=gpumonitor

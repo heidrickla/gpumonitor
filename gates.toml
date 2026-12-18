@@ -7,12 +7,16 @@ name = "clippy"
 command = ["nice", "-n", "19", "cargo", "clippy", "--frozen", "--all-targets", "-j", "2", "--", "-D", "warnings"]
 
 [[gate]]
+name = "clippy-gui"
+command = ["nice", "-n", "19", "cargo", "clippy", "--frozen", "--all-targets", "--features", "gui", "-j", "2", "--", "-D", "warnings"]
+
+[[gate]]
 name = "clippy-windows"
 command = ["nice", "-n", "19", "cargo", "clippy", "--frozen", "--target", "x86_64-pc-windows-gnu", "--all-targets", "-j", "2", "--", "-D", "warnings"]
 
 [[gate]]
 name = "test"
-command = ["nice", "-n", "19", "cargo", "test", "--frozen", "-j", "2"]
+command = ["nice", "-n", "19", "cargo", "test", "--frozen", "--features", "gui", "-j", "2"]
 
 [[gate]]
 name = "deny"

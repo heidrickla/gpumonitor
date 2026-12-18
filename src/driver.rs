@@ -7,7 +7,7 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::collector::now_unix;
 use crate::history::datetime_utc;
@@ -15,7 +15,7 @@ use crate::history::datetime_utc;
 const CACHE_FOR: Duration = Duration::from_secs(600);
 const MODULE_FILE: &str = "/proc/driver/nvidia/version";
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Held {
     pub package: String,
     pub installed: String,
@@ -23,7 +23,7 @@ pub struct Held {
     pub candidate: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DriverReport {
     pub host: String,
     pub read_at: String,

@@ -15,8 +15,17 @@ tiny_http = "0.12"
 toml = "1"
 ureq = { version = "3", default-features = false }
 
+[features]
+# The desktop GUI on Linux (`gpumonitor gui`). Off by default so a server build stays small; the
+# Windows build always has it.
+gui = ["dep:eframe", "dep:winit"]
+
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
+eframe = { version = "0.38", optional = true, default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+# eframe without its defaults leaves winit linking libwayland at build time and drawing no title bar
+# on GNOME; these load it at run time and draw the decorations.
+winit = { version = "0.30", optional = true, default-features = false, features = ["wayland-dlopen", "wayland-csd-adwaita"] }
 
 [target.'cfg(windows)'.dependencies]
 eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow"] }

@@ -1,6 +1,6 @@
 # gpumonitor design
 
-One Rust binary that shows what is using each NVIDIA GPU: per-process GPU memory and activity, which model files each process has loaded, and an estimate of an LLM's weights, KV cache and compute buffers. It has a CLI for agents, a native GUI on Windows, a read-only serve mode that lets one host read another, and a web page in serve mode that is the graphical view on Linux.
+One Rust binary that shows what is using each NVIDIA GPU: per-process GPU memory and activity, which model files each process has loaded, and an estimate of an LLM's weights, KV cache and compute buffers. It has a CLI for agents, a desktop window on Linux and Windows, a read-only serve mode that lets one host read another, and a web page in serve mode.
 
 Scope: one binary holds the CLI, the GUI and the server. A GPU host runs `gpumonitor serve`; the CLI, the GUI and the web page read it. Features: per-process memory and activity, the LLM memory split, a fit check (`fit`, `fit --max-ctx` with `--replace`), the owning user of each process, token throughput and queue depth from runtime servers, an hour of history with temperature, power and throttle reasons, model events, `wait`, and a Prometheus `/metrics` route.
 
@@ -10,7 +10,7 @@ Reference: [gputaskman](https://github.com/shanselman/gputaskman) (MIT). Its mec
 
 | OS | Driver model | Per-process source | GUI |
 |---|---|---|---|
-| Linux (tested on Ubuntu 24.04) | NVIDIA proprietary driver | NVML process lists | the web page at `/` of `serve` |
+| Linux (tested on Ubuntu 24.04; the desktop window on Ubuntu 26.10 with GNOME on Wayland) | NVIDIA proprietary driver | NVML process lists | native window (`gui` feature, the .deb) and the web page |
 | Windows 11 | WDDM or TCC | PDH GPU counters | native window and the web page |
 
 NVIDIA only. No AMD, Intel, macOS or WSL-host support.
@@ -19,7 +19,7 @@ NVIDIA only. No AMD, Intel, macOS or WSL-host support.
 
 | Command | Does |
 |---|---|
-| `gpumonitor` (no arguments, Windows) or `gpumonitor gui` | the GUI |
+| `gpumonitor` (no arguments, Windows) or `gpumonitor gui [--host ...]...` | the desktop window |
 | `gpumonitor snapshot [--json] [--host local\|<name>\|all]` | one sample, as text or JSON. Direct collection warms up for 1 s for rate counters (2 s with runtime probes) |
 | `gpumonitor status [--host ...]` | terse text for agents: per GPU used/total, utilization, each process with its owner, model, memory split and a runtime server's throughput, each process's activity, and a verdict line per GPU (`free`, `idle: <what>`, `busy: <what>`) |
 | `gpumonitor fit <model.gguf> --ctx N [--ngl N] [--ctk TYPE] [--ctv TYPE] [--np N] [--host local\|<name>\|all] [--json]` | would the model fit in each GPU's free memory: weights plus KV plus a fixed allowance against `mem_total - mem_used` of the chosen host, fits or does not fit per GPU with the numbers and the headroom |
@@ -122,7 +122,15 @@ Events (`GET /v1/events`): `{"host", "taken", "since", "hours", "covered_s", "ev
 
 ## GUI
 
-eframe/egui, dark, one window. A column per host (this machine, then each remote), a card per GPU: name, a VRAM bar stacked by process (each LLM process split into weights, KV and compute shades), utilization, temperature, power, clocks; under it a process table (name, user, kind, VRAM, spill, GPU %, activity, model, context, KV, generated tokens per second). Local refresh 1 s, remotes 2 s. An unreachable remote shows its error. Hover on a process shows its command line (redacted), evidence for the model and the runtime server's throughput, queue and notes.
+eframe/egui with the glow renderer, one window in the airgap-theme palette, dark with a light toggle. Linux builds it only with the `gui` feature (`packaging/deb.sh` does), so the server binary of a GPU host stays without it; Windows always has it.
+
+| Part | What |
+|---|---|
+| Hosts | A list on the left: this machine, then each remote in the config (`--host` narrows it, as for the other commands). Each tile has the host's verdict summary and per GPU a utilization and a memory bar. A form under it adds a remote, checked (a free name, an `http://` or `https://` URL) and written to the config file; a remote's page removes it. The TOML is rewritten whole, so comments in it do not survive. |
+| Host page | What the web page shows, from the same JSON: per GPU the device panel (identity, verdict, VRAM stacked by process kind, counters including encoder and decoder use and the performance state when NVML gives them, throttle reasons), the hour of utilization, memory, temperature and power with the busy buckets and the throttle reasons of the hour, the process table sortable by its headers, and the detail of the selected process (the LLM split as a stacked bar, context, runtime server, model files with evidence, notes). Then the driver packages (`/v1/driver`) and the model events of 24 hours. Spill and paged columns appear only where a process has them (Windows). |
+| Feeds | One thread per host. A remote: `/v1/snapshot` every 2 s, `/v1/history?minutes=60` and `/v1/events?hours=24` every 10 s, `/v1/driver` every 10 minutes. This machine: the local service as the CLI reads it (`remote::fetch_local`), with the same routes; with no service, a continuous `Collector` sampled every 1 s and a `History` of its own. A failed refresh keeps the last readings, marked stale since the last good one. |
+| Selection | As on the web page: the reader's pick per host while that process lives, else the largest process with an LLM breakdown, else the largest. |
+| Screenshots | `GPUMONITOR_SCREENSHOT_TO=<file.ppm>` saves the window once every host has its readings, history and events (or after 30 s) and closes; `GPUMONITOR_SCREENSHOT_SIZE=WxH` sets the window size for it. PPM needs no image crate. |
 
 ## Web page
 
@@ -139,8 +147,9 @@ eframe/egui, dark, one window. A column per host (this machine, then each remote
 ## Deployment
 
 - Linux: `/usr/local/bin/gpumonitor`, systemd `gpumonitor.service` ([deploy/gpumonitor.service](../deploy/gpumonitor.service)) running `gpumonitor serve --listen 0.0.0.0:8790` as a dedicated user with `AmbientCapabilities=CAP_SYS_PTRACE CAP_DAC_READ_SEARCH` (to read other users' `/proc/<pid>/maps`), `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=read-only`.
+- Linux desktop: the .deb from `packaging/deb.sh` (`/usr/bin/gpumonitor` with the GUI, a menu entry and icon); the config file names the remotes.
 - Windows: `gpumonitor.exe` built with the MSVC toolchain, with a config file naming the remotes.
 
 ## Gates
 
-`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` on Linux and `--target x86_64-pc-windows-gnu` (type check of the Windows code on Linux), `cargo test`, `cargo deny check`, `node --test web/render.test.cjs` (the page's markup from fixture JSON: escaping, the detail breakdown, sorting, the graphs), and `theme-sync check web/airgap-theme` when the theme is updated. Unit tests on synthetic GGUF files, the KV formula, the fit arithmetic, command-line parsing, PDH instance names, classification, activity and the verdict (idle, busy and free), history buckets and the window verdict, the largest-context arithmetic (with and without `--replace`, the rounding and the training-context cap), `wait`'s hold, reset by an unreadable sample, timeout and failure logic, event diffing (start, stop, model change, a steady state, the series start, a missed sample, a reused pid, the caps), the temperature, power and throttle aggregation and the excluded reasons, `/etc/passwd` parsing, Prometheus text parsing and counter-delta rates (including a counter reset), the `/metrics` rendering with label escaping and missing values left out, and the routes (400 on a bad `minutes` or `hours`, 405 on any method but GET); a live run compared with `nvidia-smi`.
+`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` on Linux, again with `--features gui` and with `--target x86_64-pc-windows-gnu` (type check of the Windows code on Linux), `cargo test --features gui`, `cargo deny check`, `node --test web/render.test.cjs` (the page's markup from fixture JSON: escaping, the detail breakdown, sorting, the graphs), and `theme-sync check web/airgap-theme` when the theme is updated. Unit tests on synthetic GGUF files, the KV formula, the fit arithmetic, command-line parsing, PDH instance names, classification, activity and the verdict (idle, busy and free), history buckets and the window verdict, the largest-context arithmetic (with and without `--replace`, the rounding and the training-context cap), `wait`'s hold, reset by an unreadable sample, timeout and failure logic, event diffing (start, stop, model change, a steady state, the series start, a missed sample, a reused pid, the caps), the temperature, power and throttle aggregation and the excluded reasons, `/etc/passwd` parsing, Prometheus text parsing and counter-delta rates (including a counter reset), the `/metrics` rendering with label escaping and missing values left out, and the routes (400 on a bad `minutes` or `hours`, 405 on any method but GET); a live run compared with `nvidia-smi`.

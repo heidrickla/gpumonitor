@@ -1,6 +1,6 @@
 # gpumonitor
 
-See what is using each NVIDIA GPU: per-process GPU memory and activity, the model files each process has loaded, and an LLM's weights, KV cache and compute buffers, from a CLI, a web page or a Windows window.
+See what is using each NVIDIA GPU: per-process GPU memory and activity, the model files each process has loaded, and an LLM's weights, KV cache and compute buffers, from a CLI, a web page or a desktop window on Linux and Windows.
 
 ![The web page: the device panel with VRAM by process kind, an hour of utilization, memory, temperature and power, and the process table](docs/screenshots/web-overview.png)
 
@@ -19,6 +19,15 @@ Open `http://127.0.0.1:8790/` for the page above, or ask from another terminal:
 gpumonitor status
 ```
 
+For the desktop window on Linux, build the .deb in a clone of this repository and install it, then open gpumonitor from the applications menu or run `gpumonitor gui`:
+
+```sh
+packaging/deb.sh
+sudo apt install ./target/deb/gpumonitor_*_amd64.deb
+```
+
+![The desktop window on Linux: hosts on the left with live utilization and memory, the chosen host's GPU with its VRAM by process kind, counters, an hour of history and its processes](docs/screenshots/gui.png)
+
 ```text
 gpu-host (serve): driver 580.95.05, CUDA 13.0
 GPU 0 NVIDIA GeForce RTX 4070 Ti SUPER: 0.42/15.99 GiB, util 3%, 41 C, 22/285 W
@@ -29,8 +38,9 @@ GPU 0 NVIDIA GeForce RTX 4070 Ti SUPER: 0.42/15.99 GiB, util 3%, 41 C, 22/285 W
 | Requirement | Detail |
 |---|---|
 | GPU | NVIDIA only, with the NVIDIA driver installed (NVML: `libnvidia-ml.so.1` on Linux, `nvml.dll` on Windows) |
-| OS | Linux (tested on Ubuntu 24.04) or Windows 11 |
+| OS | Linux (tested on Ubuntu 24.04, the desktop window on Ubuntu 26.10) or Windows 11 |
 | Build | Rust 1.85 or newer on Linux. Rust 1.95 or newer with the MSVC toolchain on Windows. |
+| Desktop window | Linux with Wayland or X11 and OpenGL (EGL or GLX), which the NVIDIA driver provides; Windows 11 |
 | Rights | None for the main readings; reading other users' processes on Linux needs `CAP_SYS_PTRACE` and `CAP_DAC_READ_SEARCH` (see [Deployment](docs/usage.md#deployment)) |
 
 | Symptom | Cause and fix |
@@ -44,7 +54,7 @@ GPU 0 NVIDIA GeForce RTX 4070 Ti SUPER: 0.42/15.99 GiB, util 3%, 41 C, 22/285 W
 | View | What it shows |
 |---|---|
 | Web | Per-GPU VRAM by process kind, device utilization and temperatures, sortable processes, an hour of history and 24 hours of model events. Select a process to inspect model files and the split between weights, KV cache and compute buffers. The page starts in dark mode with a light toggle. |
-| Windows desktop | Run `gpumonitor gui` for GPU cards and process tables, grouped by host. |
+| Desktop | `gpumonitor gui` on Linux (from the .deb, or a build with `--features gui`) and Windows. This machine and each remote in the config, with what the web page shows for the chosen one, plus the driver packages. Add or remove a remote from the window. |
 | CLI | Inspect the local or configured remote hosts. Use `--json` to read snapshots, fit estimates, history and events from another program. |
 
 The web page is included in the binary. It requests its data from its own server and uses no external assets. Each GPU reports its memory, utilization, power, temperature, clock, fan and throttle readings when the driver exposes them. Model and runtime details include llama.cpp and vLLM throughput when their metrics endpoints are available.

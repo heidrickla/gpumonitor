@@ -5,7 +5,7 @@
 | View | Where | What |
 |---|---|---|
 | Web page | `gpumonitor serve`, then `http://<host>:8790/` in a browser; any OS, the graphical view on Linux | Per GPU a device panel (VRAM stacked by process kind, utilization, memory controller, temperature, power, clocks, PCIe, fan, throttle reasons, the verdict), graphs of the last hour (utilization, memory, temperature, power, busy time), a process table sortable by any column (PID, name, owner, kind, runtime, GPU memory, spill and paged system memory, GPU use, activity, model, tokens per second), a detail panel for the selected process (the LLM memory split as a stacked bar, context and KV cost, the runtime server's slots, queue and throughput, each model file), a help panel explaining every counter, and the model events of the last 24 hours. Dark by default, light on a toggle. |
-| Windows GUI | `gpumonitor` or `gpumonitor gui`, Windows only | A native window: a column per host, a card per GPU with the VRAM bar stacked by process and the LLM split, and the process table. |
+| Desktop window | `gpumonitor gui` on Linux (the .deb, or `cargo build --release --features gui`) and Windows (also `gpumonitor` with no arguments) | A native window with the hosts on the left (this machine and each remote in the config, each GPU's utilization and memory) and, for the chosen host, what the web page shows: the device panel, the hour of graphs, the sortable process table, the detail of the selected process, the model events of 24 hours, and the driver packages from `/v1/driver`. A form under the hosts adds a remote to the config file; a remote's page has a button that removes it. Dark by default, light on a toggle. |
 | CLI | every OS | The commands below; `status` for agents, `--json` for scripts. |
 
 The web page reads only `/v1/snapshot`, `/v1/history` and `/v1/events` of the service that served it, every 2, 10 and 30 seconds. Its files are built into the binary, it fetches nothing from elsewhere (a `Content-Security-Policy` header holds it to its origin), and it escapes every process, user and model name.
@@ -14,7 +14,7 @@ The web page reads only `/v1/snapshot`, `/v1/history` and `/v1/events` of the se
 
 | Command | Does |
 |---|---|
-| `gpumonitor` (Windows) or `gpumonitor gui` | The GUI. With no arguments on Linux, prints help. |
+| `gpumonitor gui [--host local\|<name>\|all]...` | The desktop window, watching the hosts named (default `all`; repeat `--host` to list several). `gpumonitor` with no arguments opens it on Windows and prints help on Linux. A Linux build without the `gui` feature says so and exits. |
 | `gpumonitor snapshot [--json] [--host local\|<name>\|all] [--no-probe]` | One sample, as text or JSON. Direct collection warms up for 1 s for rate counters (2 s with runtime probes). |
 | `gpumonitor status [--json] [--host ...] [--no-probe]` | Terse text for agents: per GPU used/total, utilization, each process with its owner, GPU use, activity (`active`, `idle` or `unknown`), model, memory split and a runtime server's throughput, and a verdict line (`free`, `idle: ...` or `busy: ...`). `--json` prints the snapshot JSON. |
 | `gpumonitor fit <model.gguf> --ctx N [--ngl N] [--ctk TYPE] [--ctv TYPE] [--np N] [--host local\|<name>\|all] [--json]` | Would the model fit in each GPU's free memory: fits or does not fit per GPU, with the numbers and the headroom. An estimate. |
@@ -226,7 +226,7 @@ Events (`GET /v1/events`, and `gpumonitor events --json`):
 | Fit check total | weights plus KV plus a fixed 1024 MiB allowance | estimate |
 | Token rates, queue depth | the runtime's own `/metrics` counters and gauges, as deltas between readings | measured |
 
-An estimate is never added into a measured total. The GUI draws measured VRAM per process and shades the estimated split inside it.
+An estimate is never added into a measured total. The desktop window and the web page draw a process's measured VRAM and show the estimated split separately, labelled estimate or exact.
 
 KV per token is the sum over layers of `n_head_kv * (k_len * size(ctk) + v_len * size(ctv))`. `head_count_kv` may be a per-layer list; a hybrid model's `full_attention_interval` leaves KV only on every n-th layer, and its recurrent state stays in compute + runtime. A sliding-window model's KV is labelled an upper bound.
 
@@ -276,11 +276,15 @@ curl -s http://127.0.0.1:8790/health
 | `AmbientCapabilities=CAP_SYS_PTRACE CAP_DAC_READ_SEARCH` | To read other users' `/proc/<pid>/maps` and command lines |
 | `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=read-only`, `Nice=10` | Nothing else. `/v1/driver` runs `apt-mark showhold` and `apt-cache policy` as the service user; both only read, so the sandbox needs no change |
 
+Linux desktop: `packaging/deb.sh` builds with the `gui` feature and writes `target/deb/gpumonitor_<version>_amd64.deb` and its `.sha256`. The package installs `/usr/bin/gpumonitor`, a menu entry that runs `/usr/bin/gpumonitor gui`, its icon, and the service unit as `/usr/share/doc/gpumonitor/gpumonitor.service.example`; it starts no service. It depends on the glibc of the machine that built it, so build it on the oldest release it is for. A `/usr/local/bin/gpumonitor` from the steps above comes first on `PATH`; the menu entry names `/usr/bin` so it opens the packaged build either way.
+
+The window reads this machine from its `gpumonitor serve` when one answers on `127.0.0.1:8790`, as the CLI does, and then has the service's history, events and driver packages. With no service it samples directly, as the user who opened it (so without other users' model files), and keeps its own history from when it opened. Remotes are read every 2 s, history and events every 10 s, the driver report every 10 minutes. A remote that stops answering keeps its last readings on screen, marked stale with the error.
+
 Windows: build with the MSVC toolchain and run `gpumonitor.exe serve` at startup (for example a scheduled task), or open the GUI.
 
 ## Development checks
 
-`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, the same clippy with `--target x86_64-pc-windows-gnu`, `cargo test`, `cargo deny check`, `node --test web/render.test.cjs`. GitHub Actions runs them on Linux and builds and tests on Windows ([.github/workflows/ci.yml](../.github/workflows/ci.yml)). After a theme update, `theme-sync copy web/airgap-theme` and `theme-sync check web/airgap-theme` (from the airgap-theme repository) keep the vendored copy identical.
+`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, the same clippy with `--features gui` and with `--target x86_64-pc-windows-gnu`, `cargo test --features gui`, `cargo deny check`, `node --test web/render.test.cjs`. GitHub Actions runs them on Linux and builds and tests on Windows ([.github/workflows/ci.yml](../.github/workflows/ci.yml)). After a theme update, `theme-sync copy web/airgap-theme` and `theme-sync check web/airgap-theme` (from the airgap-theme repository) keep the vendored copy identical.
 
 ## Dependencies
 
@@ -293,5 +297,6 @@ Windows: build with the MSVC toolchain and run `gpumonitor.exe serve` at startup
 | ureq (no default features) | Local probes and remote fetches; plain HTTP only, so no TLS stack |
 | libc (Linux) | `sysconf(_SC_CLK_TCK)` for process start times |
 | windows (Windows) | PDH, DXGI, D3DKMT, process and TCP-table calls |
-| eframe (Windows) | The native GUI (egui with the glow renderer). It is the heaviest dependency; it is Windows-only so the Linux server binary does not carry it. |
+| eframe (Windows, and Linux with the `gui` feature) | The desktop window (egui with the glow renderer, Wayland and X11 on Linux). It is the heaviest dependency, so on Linux it is a feature: the server binary a GPU host runs does not carry it. |
+| winit (Linux, `gui` feature) | Chosen features only: `wayland-dlopen` loads libwayland at run time and `wayland-csd-adwaita` draws the title bar GNOME does not draw for Wayland windows. |
 | airgap-theme 1.4.0 (vendored in `web/airgap-theme`) | Local styles and scripts, with no web fonts or network access |
