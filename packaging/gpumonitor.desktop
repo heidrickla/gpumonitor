@@ -9,3 +9,8 @@ Terminal=false
 Categories=System;Monitor;
 Keywords=GPU;NVIDIA;VRAM;CUDA;LLM;
 StartupWMClass=gpumonitor
+Actions=setup;
+
+[Desktop Action setup]
+Name=Set up
+Exec=/usr/bin/gpumonitor setup

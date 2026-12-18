@@ -14,7 +14,9 @@ The web page reads only `/v1/snapshot`, `/v1/history` and `/v1/events` of the se
 
 | Command | Does |
 |---|---|
-| `gpumonitor gui [--host local\|<name>\|all]...` | The desktop window, watching the hosts named (default `all`; repeat `--host` to list several). `gpumonitor` with no arguments opens it on Windows and prints help on Linux. A Linux build without the `gui` feature says so and exits. |
+| `gpumonitor gui [--host local\|<name>\|all]...` | The desktop window, watching the hosts named (repeat `--host` to list several). Without `--host` it watches the config's hosts: this machine unless `[gui] local = false`, then every remote. On Linux, a first start with no config file opens setup instead. `gpumonitor` with no arguments opens it on Windows and prints help on Linux. A Linux build without the `gui` feature says so and exits. |
+| `gpumonitor setup` | Linux: a window that checks the package and its menu entry, asks what to watch (this machine, remotes, or both), tests this machine and each remote before going on, offers to open the window at login, then saves the config, writes or removes `~/.config/autostart/gpumonitor.desktop` and opens the window. Cancel writes nothing. |
+| `gpumonitor setup --yes [--watch local\|remote\|both] [--remote NAME=URL]... [--autostart\|--no-autostart] [--no-open]` | The same without the window. `--remote` replaces the config's remotes; with none, the config's remotes are kept. `--watch` defaults to `both` when there are remotes, else `local`. Every host is tested first: one that does not answer (or this machine with no NVIDIA GPU) exits 1 with nothing saved. Without `--no-open` it opens the window at the end. |
 | `gpumonitor snapshot [--json] [--host local\|<name>\|all] [--no-probe]` | One sample, as text or JSON. Direct collection warms up for 1 s for rate counters (2 s with runtime probes). |
 | `gpumonitor status [--json] [--host ...] [--no-probe]` | Terse text for agents: per GPU used/total, utilization, each process with its owner, GPU use, activity (`active`, `idle` or `unknown`), model, memory split and a runtime server's throughput, and a verdict line (`free`, `idle: ...` or `busy: ...`). `--json` prints the snapshot JSON. |
 | `gpumonitor fit <model.gguf> --ctx N [--ngl N] [--ctk TYPE] [--ctv TYPE] [--np N] [--host local\|<name>\|all] [--json]` | Would the model fit in each GPU's free memory: fits or does not fit per GPU, with the numbers and the headroom. An estimate. |
@@ -137,8 +139,12 @@ Every process has an `activity`. A process with runtime-server readings (llama-s
 [[remote]]
 name = "gpu-host"
 url = "http://192.0.2.10:8790"
+
+[gui]
+local = true
 ```
 
+`[gui] local = false` leaves this machine out of the desktop window when it is opened without `--host`, for a desktop that only watches others; it is `true` when missing. `gpumonitor setup` writes both. 
 A remote that does not answer within 2 s is shown as unreachable with the error (`gpus: null` and the error in `errors`), never as a host with no GPUs. A missing file means no remotes.
 
 ## JSON
@@ -276,7 +282,7 @@ curl -s http://127.0.0.1:8790/health
 | `AmbientCapabilities=CAP_SYS_PTRACE CAP_DAC_READ_SEARCH` | To read other users' `/proc/<pid>/maps` and command lines |
 | `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=read-only`, `Nice=10` | Nothing else. `/v1/driver` runs `apt-mark showhold` and `apt-cache policy` as the service user; both only read, so the sandbox needs no change |
 
-Linux desktop: `packaging/deb.sh` builds with the `gui` feature and writes `target/deb/gpumonitor_<version>_amd64.deb` and its `.sha256`. The package installs `/usr/bin/gpumonitor`, a menu entry that runs `/usr/bin/gpumonitor gui`, its icon, and the service unit as `/usr/share/doc/gpumonitor/gpumonitor.service.example`; it starts no service. It depends on the glibc of the machine that built it, so build it on the oldest release it is for. A `/usr/local/bin/gpumonitor` from the steps above comes first on `PATH`; the menu entry names `/usr/bin` so it opens the packaged build either way.
+Linux desktop: `packaging/deb.sh` builds with the `gui` feature for glibc 2.35 (cargo-zigbuild) and writes `target/deb/gpumonitor_<version>-1_amd64.deb` and its `.sha256`. The package installs `/usr/bin/gpumonitor`, a menu entry that runs `/usr/bin/gpumonitor gui` with a Set up action, its icon, and the service unit as `/usr/share/doc/gpumonitor/gpumonitor.service.example`; it starts no service and runs no script. It installs on Ubuntu 22.04, Debian 12 and newer. Removing it leaves each user's config and login entry; the login entry names the program in `TryExec`, so desktops skip it once the program is gone. A `/usr/local/bin/gpumonitor` from the steps above comes first on `PATH`; the menu entry names `/usr/bin` so it opens the packaged build either way.
 
 The window reads this machine from its `gpumonitor serve` when one answers on `127.0.0.1:8790`, as the CLI does, and then has the service's history, events and driver packages. With no service it samples directly, as the user who opened it (so without other users' model files), and keeps its own history from when it opened. Remotes are read every 2 s, history and events every 10 s, the driver report every 10 minutes. A remote that stops answering keeps its last readings on screen, marked stale with the error.
 

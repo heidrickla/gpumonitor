@@ -20,6 +20,7 @@ NVIDIA only. No AMD, Intel, macOS or WSL-host support.
 | Command | Does |
 |---|---|
 | `gpumonitor` (no arguments, Windows) or `gpumonitor gui [--host ...]...` | the desktop window |
+| `gpumonitor setup [--yes ...]` | Linux: the first-run wizard, or the same from the command line (see GUI) |
 | `gpumonitor snapshot [--json] [--host local\|<name>\|all]` | one sample, as text or JSON. Direct collection warms up for 1 s for rate counters (2 s with runtime probes) |
 | `gpumonitor status [--host ...]` | terse text for agents: per GPU used/total, utilization, each process with its owner, model, memory split and a runtime server's throughput, each process's activity, and a verdict line per GPU (`free`, `idle: <what>`, `busy: <what>`) |
 | `gpumonitor fit <model.gguf> --ctx N [--ngl N] [--ctk TYPE] [--ctv TYPE] [--np N] [--host local\|<name>\|all] [--json]` | would the model fit in each GPU's free memory: weights plus KV plus a fixed allowance against `mem_total - mem_used` of the chosen host, fits or does not fit per GPU with the numbers and the headroom |
@@ -30,7 +31,7 @@ NVIDIA only. No AMD, Intel, macOS or WSL-host support.
 | `gpumonitor serve [--listen 0.0.0.0:8790]` | read-only HTTP: `GET /v1/snapshot` (JSON, sampled on a 1 s loop and served from the latest sample), `GET /v1/history?minutes=N` (the last hour in 10 s buckets), `GET /v1/events?hours=N` (model events of the last 24 hours), `GET /v1/driver` (the loaded NVIDIA module and the held NVIDIA packages with their apt versions, read from `apt-mark showhold`, `apt-cache policy` and `/proc/driver/nvidia/version`, cached 10 minutes; 503 on a command failure), `GET /metrics` (Prometheus text from the latest sample), `GET /health`. No other routes, no writes, no credentials |
 | `gpumonitor record --interval 1 [--duration N] <file.jsonl>` | optional, after the rest: JSON Lines of snapshots |
 
-Remotes come from a config file (`%APPDATA%\gpumonitor\config.toml`, `~/.config/gpumonitor/config.toml`): `[[remote]] name = "gpu-host"`, `url = "http://192.0.2.10:8790"`. A remote that does not answer within 2 s is shown as unreachable with the error, never as empty. Local collection first asks the loopback serve endpoint for `/v1/snapshot` with a 1 s deadline. If the endpoint gives no HTTP response, the command collects directly.
+Remotes come from a config file (`%APPDATA%\gpumonitor\config.toml`, `~/.config/gpumonitor/config.toml`): `[[remote]] name = "gpu-host"`, `url = "http://192.0.2.10:8790"`, and `[gui] local` (default `true`) says whether the window watches this machine when it has no `--host`. A remote that does not answer within 2 s is shown as unreachable with the error, never as empty. Local collection first asks the loopback serve endpoint for `/v1/snapshot` with a 1 s deadline. If the endpoint gives no HTTP response, the command collects directly.
 
 ## Collection
 
@@ -130,7 +131,8 @@ eframe/egui with the glow renderer, one window in the airgap-theme palette, dark
 | Host page | What the web page shows, from the same JSON: per GPU the device panel (identity, verdict, VRAM stacked by process kind, counters including encoder and decoder use and the performance state when NVML gives them, throttle reasons), the hour of utilization, memory, temperature and power with the busy buckets and the throttle reasons of the hour, the process table sortable by its headers, and the detail of the selected process (the LLM split as a stacked bar, context, runtime server, model files with evidence, notes). Then the driver packages (`/v1/driver`) and the model events of 24 hours. Spill and paged columns appear only where a process has them (Windows). |
 | Feeds | One thread per host. A remote: `/v1/snapshot` every 2 s, `/v1/history?minutes=60` and `/v1/events?hours=24` every 10 s, `/v1/driver` every 10 minutes. This machine: the local service as the CLI reads it (`remote::fetch_local`), with the same routes; with no service, a continuous `Collector` sampled every 1 s and a `History` of its own. A failed refresh keeps the last readings, marked stale since the last good one. |
 | Selection | As on the web page: the reader's pick per host while that process lives, else the largest process with an LLM breakdown, else the largest. |
-| Screenshots | `GPUMONITOR_SCREENSHOT_TO=<file.ppm>` saves the window once every host has its readings, history and events (or after 30 s) and closes; `GPUMONITOR_SCREENSHOT_SIZE=WxH` sets the window size for it. PPM needs no image crate. |
+| Setup | `gpumonitor setup` (`src/gui/setup.rs`) is its own window and process: winit allows one event loop per process, so Finish starts `gpumonitor gui` in a new session (`setsid`) and closes. Pages: the package (`dpkg-query`, the menu entry, this machine's GPUs), what to watch, the remotes (each tested with `/v1/snapshot` in a thread; a test belongs to the name and URL it tested, so an edit needs a new one), start at login, review. Nothing is written before Finish: the config, then the login entry (`Exec` and `TryExec` name the running binary), then the window. `gui` with no `--host`, no config file and no screenshot variable opens setup instead. `--yes` runs the same checks without a window and saves only if every host answered. |
+| Screenshots | `GPUMONITOR_SCREENSHOT_TO=<file.ppm>` saves the window once every host has its readings, history and events (or after 30 s) and closes; `GPUMONITOR_SCREENSHOT_SIZE=WxH` sets the window size for it. PPM needs no image crate. For setup, `GPUMONITOR_SETUP_PAGE=install\|watch\|remotes\|login\|review` picks the page, saved once its tests finish. |
 
 ## Web page
 
@@ -147,7 +149,7 @@ eframe/egui with the glow renderer, one window in the airgap-theme palette, dark
 ## Deployment
 
 - Linux: `/usr/local/bin/gpumonitor`, systemd `gpumonitor.service` ([deploy/gpumonitor.service](../deploy/gpumonitor.service)) running `gpumonitor serve --listen 0.0.0.0:8790` as a dedicated user with `AmbientCapabilities=CAP_SYS_PTRACE CAP_DAC_READ_SEARCH` (to read other users' `/proc/<pid>/maps`), `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=read-only`.
-- Linux desktop: the .deb from `packaging/deb.sh` (`/usr/bin/gpumonitor` with the GUI, a menu entry and icon); the config file names the remotes.
+- Linux desktop: the .deb from `packaging/deb.sh` (`/usr/bin/gpumonitor` with the GUI built by cargo-zigbuild for glibc 2.35, a menu entry with a Set up action, and the icon), then `gpumonitor setup` for the config and the login entry. Tested on a fresh Ubuntu 24.04 guest: a damaged download refused, clean install, setup, upgrade from the previous package, removal and purge.
 - Windows: `gpumonitor.exe` built with the MSVC toolchain, with a config file naming the remotes.
 
 ## Gates

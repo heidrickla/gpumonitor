@@ -1,6 +1,6 @@
 [package]
 name = "gpumonitor"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.85"
 description = "What is using each NVIDIA GPU: per-process memory and activity, loaded models, and an LLM's weights, KV cache and compute split"

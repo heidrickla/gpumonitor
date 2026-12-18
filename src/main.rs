@@ -57,9 +57,14 @@ enum Command {
     /// The desktop window. Linux builds have it with the `gui` feature, as the .deb does.
     Gui {
         /// Hosts to watch: local, a remote's name from the config file, or all. Repeatable.
-        #[arg(long, default_value = "all")]
+        /// Without it, what `gpumonitor setup` chose (this machine and every remote by default).
+        #[arg(long)]
         host: Vec<String>,
     },
+    /// Linux: the setup wizard. What to watch (this machine, other machines running `serve`, or
+    /// both), each endpoint tested before it is saved, and whether to open at login. Then it
+    /// opens the window. `--yes` applies the options given here without the wizard.
+    Setup(SetupArgs),
     /// One sample from serve, or a direct sample after warming up rate counters.
     Snapshot {
         /// JSON instead of text.
@@ -420,8 +425,9 @@ fn run(cmd: Option<Command>) -> Result<u8, String> {
 
 fn run_plain(cmd: Option<Command>) -> Result<(), String> {
     match cmd {
-        None => gui_or_help(&[]),
-        Some(Command::Gui { host }) => gui_or_help(&host),
+        None => gui_or_help(None),
+        Some(Command::Gui { host }) => gui_or_help(Some(&host)),
+        Some(Command::Setup(args)) => setup(&args),
         // `run` handles `wait` before it gets here, since its exit code is not 0 or 1 alone.
         Some(Command::Wait { .. }) => Err("wait was not dispatched".into()),
         Some(Command::Snapshot {
@@ -485,21 +491,73 @@ fn run_plain(cmd: Option<Command>) -> Result<(), String> {
     }
 }
 
+/// What to watch, as `setup --watch` names it.
+#[derive(clap::ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Watch {
+    /// This machine's GPUs.
+    Local,
+    /// Other machines running `gpumonitor serve`.
+    Remote,
+    /// Both.
+    Both,
+}
+
+#[derive(clap::Args, Debug, PartialEq)]
+pub struct SetupArgs {
+    /// Apply these options without the wizard: test every endpoint, and save only if all answer.
+    #[arg(long)]
+    pub yes: bool,
+    /// What to watch. Default: both when remotes are named or configured, else local.
+    #[arg(long, value_enum)]
+    pub watch: Option<Watch>,
+    /// A machine running `gpumonitor serve`, as NAME=URL. Repeatable; replaces the configured list.
+    #[arg(long = "remote", value_name = "NAME=URL")]
+    pub remotes: Vec<String>,
+    /// Open the window at login.
+    #[arg(long, conflicts_with = "no_autostart")]
+    pub autostart: bool,
+    /// Do not open the window at login.
+    #[arg(long)]
+    pub no_autostart: bool,
+    /// Do not open the window when done.
+    #[arg(long)]
+    pub no_open: bool,
+}
+
 /// Windows opens the GUI with no arguments too; Linux prints help, since there it is a CLI first.
 #[cfg(any(windows, feature = "gui"))]
-fn gui_or_help(hosts: &[String]) -> Result<(), String> {
-    if hosts.is_empty() && !cfg!(windows) {
-        return print_help();
+fn gui_or_help(hosts: Option<&[String]>) -> Result<(), String> {
+    match hosts {
+        None if !cfg!(windows) => print_help(),
+        hosts => gui::run(hosts.unwrap_or_default()),
     }
-    gui::run(hosts)
 }
 
 #[cfg(not(any(windows, feature = "gui")))]
-fn gui_or_help(hosts: &[String]) -> Result<(), String> {
-    if hosts.is_empty() {
-        return print_help();
+fn gui_or_help(hosts: Option<&[String]>) -> Result<(), String> {
+    match hosts {
+        None => print_help(),
+        Some(_) => Err(NO_GUI.into()),
     }
-    Err("this build has no GUI: install the gpumonitor .deb, or build with --features gui".into())
+}
+
+#[cfg(not(any(windows, feature = "gui")))]
+const NO_GUI: &str =
+    "this build has no GUI: install the gpumonitor .deb, or build with --features gui";
+
+#[cfg(all(target_os = "linux", feature = "gui"))]
+fn setup(args: &SetupArgs) -> Result<(), String> {
+    gui::setup::run(args)
+}
+
+#[cfg(windows)]
+fn setup(_args: &SetupArgs) -> Result<(), String> {
+    Err("setup is for Linux; on Windows add remotes in the window".into())
+}
+
+#[cfg(not(any(windows, feature = "gui")))]
+fn setup(_args: &SetupArgs) -> Result<(), String> {
+    Err(NO_GUI.into())
 }
 
 fn print_help() -> Result<(), String> {
@@ -531,11 +589,23 @@ mod tests {
     #[test]
     fn subcommands() {
         assert_eq!(parse(&[]), None);
-        assert_eq!(
-            parse(&["gui"]),
-            Some(Command::Gui {
-                host: vec!["all".into()]
-            })
+        assert_eq!(parse(&["gui"]), Some(Command::Gui { host: Vec::new() }));
+        let Some(Command::Setup(s)) = parse(&[
+            "setup",
+            "--yes",
+            "--watch",
+            "both",
+            "--remote",
+            "rack=http://192.0.2.10:8790",
+            "--autostart",
+        ]) else {
+            panic!("setup did not parse");
+        };
+        assert!(s.yes && s.autostart && !s.no_autostart && !s.no_open);
+        assert_eq!(s.watch, Some(Watch::Both));
+        assert_eq!(s.remotes, ["rack=http://192.0.2.10:8790"]);
+        assert!(
+            Cli::try_parse_from(["gpumonitor", "setup", "--autostart", "--no-autostart"]).is_err()
         );
         assert_eq!(
             parse(&["gui", "--host", "local", "--host", "gpu-rack"]),

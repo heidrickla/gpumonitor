@@ -17,6 +17,26 @@ pub const LOCAL_SERVE_URL: &str = "http://127.0.0.1:8790";
 pub struct Config {
     #[serde(default)]
     pub remote: Vec<Remote>,
+    /// What the desktop window opens with when no `--host` is given; `gpumonitor setup` writes it.
+    #[serde(default)]
+    pub gui: GuiConfig,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GuiConfig {
+    /// Watch this machine as well as the remotes.
+    #[serde(default = "yes")]
+    pub local: bool,
+}
+
+impl Default for GuiConfig {
+    fn default() -> Self {
+        Self { local: true }
+    }
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -271,6 +291,8 @@ mod tests {
         assert!(!one.local);
         assert!(select("nope", &cfg).unwrap_err().contains("gpu-host"));
         assert!(parse_config("").unwrap().remote.is_empty());
+        assert!(parse_config("").unwrap().gui.local);
+        assert!(parse_config("[gui]\n").unwrap().gui.local);
         assert!(parse_config("[[remote]]\nname = 1").is_err());
     }
 
@@ -284,10 +306,12 @@ mod tests {
                 name: "gpu-rack".into(),
                 url: "http://192.0.2.10:8790".into(),
             }],
+            gui: GuiConfig { local: false },
         };
         write_config(&path, &cfg).unwrap();
         let back = parse_config(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(back.remote, cfg.remote);
+        assert!(!back.gui.local);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

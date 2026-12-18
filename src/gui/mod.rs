@@ -40,6 +40,8 @@ const SCREENSHOT_ENV: &str = "GPUMONITOR_SCREENSHOT_TO";
 const SCREENSHOT_SIZE_ENV: &str = "GPUMONITOR_SCREENSHOT_SIZE";
 
 mod feed;
+#[cfg(target_os = "linux")]
+pub mod setup;
 mod theme;
 mod view;
 
@@ -135,8 +137,20 @@ struct App {
 pub fn run(host_args: &[String]) -> Result<(), String> {
     #[cfg(windows)]
     release_own_console();
+    // A first start on Linux, with nothing chosen yet, goes through setup, which opens the window.
+    #[cfg(target_os = "linux")]
+    if host_args.is_empty()
+        && std::env::var_os(SCREENSHOT_ENV).is_none()
+        && remote::config_path().is_some_and(|p| !p.exists())
+    {
+        return setup::wizard();
+    }
     let cfg = remote::load_config()?;
-    let (local, remotes) = select_hosts(host_args, &cfg)?;
+    let (local, remotes) = if host_args.is_empty() {
+        (cfg.gui.local, cfg.remote.clone())
+    } else {
+        select_hosts(host_args, &cfg)?
+    };
     let screenshot = std::env::var_os(SCREENSHOT_ENV).map(|p| Screenshot {
         path: PathBuf::from(p),
         started: Instant::now(),
@@ -160,27 +174,7 @@ pub fn run(host_args: &[String]) -> Result<(), String> {
         options,
         Box::new(move |cc| {
             let ctx = &cc.egui_ctx;
-            ctx.set_visuals_of(egui::Theme::Dark, visuals(Pal::DARK, true));
-            ctx.set_visuals_of(egui::Theme::Light, visuals(Pal::LIGHT, false));
-            ctx.set_theme(egui::Theme::Dark);
-            ctx.all_styles_mut(|style| {
-                use egui::{FontFamily, FontId, TextStyle};
-                style.text_styles.insert(
-                    TextStyle::Small,
-                    FontId::new(11.0, FontFamily::Proportional),
-                );
-                style
-                    .text_styles
-                    .insert(TextStyle::Body, FontId::new(13.5, FontFamily::Proportional));
-                style.text_styles.insert(
-                    TextStyle::Button,
-                    FontId::new(13.5, FontFamily::Proportional),
-                );
-                style.text_styles.insert(
-                    TextStyle::Monospace,
-                    FontId::new(13.0, FontFamily::Monospace),
-                );
-            });
+            style(ctx);
             let mut hosts = Vec::new();
             if local {
                 hosts.push(Host::start(crate::procinfo::hostname(), None, ctx));
@@ -204,6 +198,24 @@ pub fn run(host_args: &[String]) -> Result<(), String> {
         }),
     )
     .map_err(|e| e.to_string())
+}
+
+/// The airgap-theme visuals for both themes, dark first, and the text sizes.
+fn style(ctx: &egui::Context) {
+    use egui::{FontFamily, FontId, TextStyle};
+    ctx.set_visuals_of(egui::Theme::Dark, visuals(Pal::DARK, true));
+    ctx.set_visuals_of(egui::Theme::Light, visuals(Pal::LIGHT, false));
+    ctx.set_theme(egui::Theme::Dark);
+    ctx.all_styles_mut(|style| {
+        for (text, size, family) in [
+            (TextStyle::Small, 11.0, FontFamily::Proportional),
+            (TextStyle::Body, 13.5, FontFamily::Proportional),
+            (TextStyle::Button, 13.5, FontFamily::Proportional),
+            (TextStyle::Monospace, 13.0, FontFamily::Monospace),
+        ] {
+            style.text_styles.insert(text, FontId::new(size, family));
+        }
+    });
 }
 
 /// Started by double-click, the process owns a fresh console window; release it so only the GUI shows.

@@ -6,7 +6,35 @@ See what is using each NVIDIA GPU: per-process GPU memory and activity, the mode
 
 ![A selected llama-server: GPU memory, the LLM memory split into weights, KV cache and compute buffers, its model and its runtime server](docs/screenshots/web-process.png)
 
-## Quick start
+## Install the desktop window on Debian or Ubuntu
+
+For x86-64 Linux with glibc 2.35 or newer (Ubuntu 22.04, Debian 12 and later). Download the package and its checksum into the same folder, then run the command there. It checks the download, installs it, and starts setup.
+
+| Package | Checksum |
+|---|---|
+| [gpumonitor_0.2.0-1_amd64.deb](https://github.com/heidrickla/gpumonitor/releases/download/v0.2.0/gpumonitor_0.2.0-1_amd64.deb) | [SHA-256](https://github.com/heidrickla/gpumonitor/releases/download/v0.2.0/gpumonitor_0.2.0-1_amd64.deb.sha256) |
+
+```bash
+pkg=gpumonitor_0.2.0-1_amd64.deb
+sha256sum -c "$pkg.sha256" && sudo apt install "./$pkg" && gpumonitor setup
+```
+
+Setup asks what to watch: this computer's GPUs, other computers running `gpumonitor serve`, or both. It tests each one before saving, can open gpumonitor at login, and finishes by opening the window. Cancel saves nothing. Run `gpumonitor setup` again, or choose Set up from the menu entry's right-click menu, to change it later. From a script, `gpumonitor setup --yes --watch both --remote gpu-rack=http://192.0.2.10:8790` does the same and exits 1, saving nothing, if a host does not answer.
+
+![Setup testing a remote host: its name, URL and the GPUs it answered with](docs/screenshots/setup.png)
+
+![The desktop window on Linux: hosts on the left with live utilization and memory, the chosen host's GPU with its VRAM by process kind, counters, an hour of history and its processes](docs/screenshots/gui.png)
+
+To build the package yourself from a clone of this repository (needs Rust, cargo-zigbuild and Zig):
+
+```bash
+packaging/deb.sh
+sudo apt install ./target/deb/gpumonitor_*_amd64.deb && gpumonitor setup
+```
+
+To remove it, `sudo apt remove gpumonitor`. Your config in `~/.config/gpumonitor` and a login entry in `~/.config/autostart` stay, and the login entry does nothing once the program is gone.
+
+## Quick start without the package
 
 ```sh
 cargo install --locked --git https://github.com/heidrickla/gpumonitor
@@ -19,15 +47,6 @@ Open `http://127.0.0.1:8790/` for the page above, or ask from another terminal:
 gpumonitor status
 ```
 
-For the desktop window on Linux, build the .deb in a clone of this repository and install it, then open gpumonitor from the applications menu or run `gpumonitor gui`:
-
-```sh
-packaging/deb.sh
-sudo apt install ./target/deb/gpumonitor_*_amd64.deb
-```
-
-![The desktop window on Linux: hosts on the left with live utilization and memory, the chosen host's GPU with its VRAM by process kind, counters, an hour of history and its processes](docs/screenshots/gui.png)
-
 ```text
 gpu-host (serve): driver 580.95.05, CUDA 13.0
 GPU 0 NVIDIA GeForce RTX 4070 Ti SUPER: 0.42/15.99 GiB, util 3%, 41 C, 22/285 W
@@ -38,7 +57,7 @@ GPU 0 NVIDIA GeForce RTX 4070 Ti SUPER: 0.42/15.99 GiB, util 3%, 41 C, 22/285 W
 | Requirement | Detail |
 |---|---|
 | GPU | NVIDIA only, with the NVIDIA driver installed (NVML: `libnvidia-ml.so.1` on Linux, `nvml.dll` on Windows) |
-| OS | Linux (tested on Ubuntu 24.04, the desktop window on Ubuntu 26.10) or Windows 11 |
+| OS | Linux (tested on Ubuntu 24.04, the desktop window on Ubuntu 24.04 and 26.10; the .deb needs glibc 2.35 or newer) or Windows 11 |
 | Build | Rust 1.85 or newer on Linux. Rust 1.95 or newer with the MSVC toolchain on Windows. |
 | Desktop window | Linux with Wayland or X11 and OpenGL (EGL or GLX), which the NVIDIA driver provides; Windows 11 |
 | Rights | None for the main readings; reading other users' processes on Linux needs `CAP_SYS_PTRACE` and `CAP_DAC_READ_SEARCH` (see [Deployment](docs/usage.md#deployment)) |
@@ -54,7 +73,7 @@ GPU 0 NVIDIA GeForce RTX 4070 Ti SUPER: 0.42/15.99 GiB, util 3%, 41 C, 22/285 W
 | View | What it shows |
 |---|---|
 | Web | Per-GPU VRAM by process kind, device utilization and temperatures, sortable processes, an hour of history and 24 hours of model events. Select a process to inspect model files and the split between weights, KV cache and compute buffers. The page starts in dark mode with a light toggle. |
-| Desktop | `gpumonitor gui` on Linux (from the .deb, or a build with `--features gui`) and Windows. This machine and each remote in the config, with what the web page shows for the chosen one, plus the driver packages. Add or remove a remote from the window. |
+| Desktop | `gpumonitor gui` on Linux (from the .deb, or a build with `--features gui`) and Windows. This machine (unless setup turned it off) and each remote in the config, with what the web page shows for the chosen one, plus the driver packages. Add or remove a remote from the window. On Linux, `gpumonitor setup` chooses the hosts; the window runs it on first start when there is no config. |
 | CLI | Inspect the local or configured remote hosts. Use `--json` to read snapshots, fit estimates, history and events from another program. |
 
 The web page is included in the binary. It requests its data from its own server and uses no external assets. Each GPU reports its memory, utilization, power, temperature, clock, fan and throttle readings when the driver exposes them. Model and runtime details include llama.cpp and vLLM throughput when their metrics endpoints are available.
