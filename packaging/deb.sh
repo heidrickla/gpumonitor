@@ -33,6 +33,8 @@ install -Dm755 "$binary" "$root/usr/bin/gpumonitor"
 install -Dm644 packaging/gpumonitor.desktop "$root/usr/share/applications/gpumonitor.desktop"
 install -Dm644 packaging/gpumonitor.svg "$root/usr/share/icons/hicolor/scalable/apps/gpumonitor.svg"
 install -m644 LICENSE "$doc/copyright"
+install -m644 patches/sctk-adwaita/LICENSE "$doc/sctk-adwaita-LICENSE"
+install -m644 patches/sctk-adwaita/Cantarell-OFL.txt "$doc/Cantarell-OFL.txt"
 sed 's|/usr/local/bin/gpumonitor|/usr/bin/gpumonitor|' deploy/gpumonitor.service > "$doc/gpumonitor.service.example"
 # The GUI opens these with dlopen, so they are recommended rather than linked; the CLI and serve
 # need only libc and the NVIDIA driver's NVML.

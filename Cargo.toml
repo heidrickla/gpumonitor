@@ -48,6 +48,10 @@ windows = { version = "0.101", features = [
     "Win32_UI_Shell",
 ] }
 
+[patch.crates-io]
+# Keep Wayland title text on winit 0.30 using sctk-adwaita's upstream Skrifa renderer.
+sctk-adwaita = { path = "patches/sctk-adwaita" }
+
 [profile.release]
 lto = "thin"
 codegen-units = 4
