@@ -8,19 +8,26 @@ on:
 permissions:
   contents: read
 
-# The repository's gates (docs/DESIGN.md, Gates). GitHub only: the forge reads this directory when it
-# has no workflows of its own, and its shared runner has no Windows label.
+# The repository's gates (docs/DESIGN.md, Gates).
 jobs:
   linux:
     name: Linux gates
-    if: github.server_url == 'https://github.com'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Toolchain
+        if: github.server_url == 'https://github.com'
         run: |
           rustup toolchain install stable --profile minimal --component rustfmt,clippy
           rustup target add x86_64-pc-windows-gnu
+      - name: Set up Rust
+        if: github.server_url != 'https://github.com'
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        timeout-minutes: 10
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+          targets: x86_64-pc-windows-gnu
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - name: Clippy with the Linux desktop window
@@ -33,6 +40,23 @@ jobs:
           node-version: "24"
       - run: node --test web/render.test.cjs
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        if: github.server_url == 'https://github.com'
+      - name: Check dependencies with cargo-deny
+        if: github.server_url != 'https://github.com'
+        timeout-minutes: 10
+        run: |
+          # Match the version in cargo-deny-action above.
+          version=0.22.2
+          package=cargo-deny-$version-x86_64-unknown-linux-musl
+          (
+            cd "$RUNNER_TEMP"
+            curl --fail --silent --show-error --location --retry 5 --retry-all-errors --connect-timeout 20 \
+              --output "$package.tar.gz" \
+              "https://github.com/EmbarkStudios/cargo-deny/releases/download/$version/$package.tar.gz"
+            printf '%s  %s\n' '9f831cfb5d03a5093c0810091a7bd3b5e4724a1288cbe5718d8ce8cef2590adf' "$package.tar.gz" | sha256sum --check -
+            tar -xzf "$package.tar.gz" "$package/cargo-deny"
+          )
+          "$RUNNER_TEMP/$package/cargo-deny" --log-level warn --all-features check
 
   windows:
     name: Windows build and tests
