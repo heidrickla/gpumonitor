@@ -4,9 +4,19 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  # The caches below hold the dependencies' builds: no incremental state or debug info in them.
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # The repository's gates (docs/DESIGN.md, Gates).
 jobs:
@@ -28,6 +38,24 @@ jobs:
           toolchain: stable
           components: rustfmt, clippy
           targets: x86_64-pc-windows-gnu
+      # Dependency builds, kept per compiler, patches/ and Cargo.lock; a changed lock starts from the
+      # last cache. A checkout stamps patches/ with the current time, which would rebuild them, so
+      # they get one old time and their contents are in the key.
+      - name: Cache key
+        id: rust
+        shell: bash
+        run: |
+          echo "version=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+          find patches -exec touch -h -d @946684800 {} +
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 10
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-${{ runner.os }}-${{ steps.rust.outputs.version }}-${{ hashFiles('patches/**') }}-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}
+          restore-keys: rust-${{ runner.os }}-${{ steps.rust.outputs.version }}-${{ hashFiles('patches/**') }}-
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - name: Clippy with the Linux desktop window
@@ -65,7 +93,25 @@ jobs:
     runs-on: ${{ github.server_url == 'https://github.com' && 'windows-latest' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: rustup toolchain install stable --profile minimal --component clippy
-      - run: cargo clippy --all-targets -- -D warnings
+      # The Linux job lints the Windows code with the same arguments.
+      - run: rustup toolchain install stable --profile minimal
+      # Dependency builds, kept per compiler, patches/ and Cargo.lock; a changed lock starts from the
+      # last cache. A checkout stamps patches/ with the current time, which would rebuild them, so
+      # they get one old time and their contents are in the key.
+      - name: Cache key
+        id: rust
+        shell: bash
+        run: |
+          echo "version=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+          find patches -exec touch -h -d @946684800 {} +
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 10
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-${{ runner.os }}-${{ steps.rust.outputs.version }}-${{ hashFiles('patches/**') }}-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}
+          restore-keys: rust-${{ runner.os }}-${{ steps.rust.outputs.version }}-${{ hashFiles('patches/**') }}-
       - run: cargo test
       - run: cargo build --release
